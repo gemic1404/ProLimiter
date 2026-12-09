@@ -1,8 +1,9 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-static inline constexpr float dbToGain(float db) { return std::pow(10.0f, db / 20.0f); }
-static inline constexpr float gainToDb(float g) { return 20.0f * std::log10(std::max(g, 1.0e-9f)); }
+static inline float dbToGain(float db) { return std::pow(10.0f, db / 20.0f); }
+static inline float gainToDb(float g) { return 20.0f * std::log10(std::max(g, 1.0e-9f)); }
+
 
 ProLimiterAudioProcessor::ProLimiterAudioProcessor()
     : AudioProcessor(BusesProperties()
