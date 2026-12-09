@@ -1,1 +1,42 @@
 
+name: Build Pro Limiter VST3 (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout Pro Limiter
+        uses: actions/checkout@v4
+
+      - name: Checkout JUCE
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: 8.0.6
+          path: JUCE
+
+      - name: Configure
+        run: cmake -B build -S . -G "Visual Studio 17 2022" -A x64
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target ProLimiter_VST3
+
+      - name: Package plugin
+        shell: pwsh
+        run: |
+          $plugin = Get-ChildItem "build/ProLimiter_artefacts/Release/VST3" -Filter "*.vst3" -Directory | Select-Object -First 1
+          if (-not $plugin) { throw "VST3 bundle was not produced." }
+          Compress-Archive -Path $plugin.FullName -DestinationPath "ProLimiter_Windows_VST3.zip" -Force
+
+      - name: Upload VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProLimiter-Windows-VST3
+          path: ProLimiter_Windows_VST3.zip
+          if-no-files-found: error
+          retention-days: 30
