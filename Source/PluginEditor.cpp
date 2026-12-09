@@ -4,7 +4,6 @@ ProLimiterAudioProcessorEditor::ProLimiterAudioProcessorEditor(ProLimiterAudioPr
     : AudioProcessorEditor(&p), processor(p)
 {
     setLookAndFeel(&metal);
-    setSize(1000, 650);
     title.setText("PRO LIMITER", juce::dontSendNotification);
     title.setJustificationType(juce::Justification::centred);
     title.setFont(juce::Font(juce::FontOptions(34.0f, juce::Font::bold)));
@@ -47,6 +46,7 @@ ProLimiterAudioProcessorEditor::ProLimiterAudioProcessorEditor(ProLimiterAudioPr
         l->setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
         addAndMakeVisible(*l);
     }
+    setSize(1000, 650);
     startTimerHz(15);
 }
 
