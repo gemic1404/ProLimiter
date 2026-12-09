@@ -40,7 +40,7 @@ void ProLimiterAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBl
     delayBuffer.clear();
     delayWritePosition = 0;
     lookaheadSamples = 0;
-    envelope = 1.0f;
+    envelope[0] = envelope[1] = 1.0f;
     autoGainSmoothed = 1.0f;
     rmsEnvelope = 0.0f;
 }
@@ -63,45 +63,55 @@ void ProLimiterAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     const bool stereoLink = parameters.getRawParameterValue("stereolink")->load() > 0.5f;
     const bool active = parameters.getRawParameterValue("limiter")->load() > 0.5f;
 
+    if (channels < 1 || channels > 2 || delayBuffer.getNumSamples() == 0) return;
     const float inputGain = dbToGain(inputDb);
     const float ceiling = dbToGain(ceilingDb);
     const float threshold = dbToGain(thresholdDb);
     lookaheadSamples = juce::jlimit(0, delayBuffer.getNumSamples() - 1,
         (int) std::round(currentSampleRate * lookaheadMs * 0.001));
-
     const float attackCoeff = std::exp(-1.0f / (float)(currentSampleRate * attackMs * 0.001));
     const float releaseCoeff = std::exp(-1.0f / (float)(currentSampleRate * releaseMs * 0.001));
     const float rmsCoeff = std::exp(-1.0f / (float)(currentSampleRate * 0.4));
-    const float desiredAuto = autoGain ? dbToGain(juce::jlimit(-12.0f, 12.0f, targetLufs - (gainToDb(std::sqrt(rmsEnvelope + 1.0e-9f))))) : 1.0f;
-    autoGainSmoothed += (1.0f - std::exp(-samples / (float) currentSampleRate)) * (desiredAuto - autoGainSmoothed);
-    const float makeup = autoGainSmoothed * (autoMakeup ? juce::jmin(4.0f, 1.0f / threshold) : 1.0f);
-
+    const float autoCoeff = 1.0f - std::exp(-1.0f / (float)(currentSampleRate * 0.5));
     float peakIn = 0.0f, peakOut = 0.0f, maxGR = 0.0f;
     for (int n = 0; n < samples; ++n)
     {
-        float detector = 0.0f;
+        float dry[2] {}, detector[2] {};
         float sumSquares = 0.0f;
         for (int ch = 0; ch < channels; ++ch)
         {
-            const float x = buffer.getSample(ch, n) * inputGain * makeup;
-            detector = stereoLink ? juce::jmax(detector, std::abs(x)) : std::abs(x);
+            dry[ch] = buffer.getSample(ch, n);
+            const float x = dry[ch] * inputGain;
             sumSquares += x * x;
-            peakIn = juce::jmax(peakIn, std::abs(x));
+            peakIn = juce::jmax(peakIn, std::abs(dry[ch]));
+        }
+        rmsEnvelope = rmsCoeff * rmsEnvelope + (1.0f - rmsCoeff) * sumSquares / channels;
+        const float rmsDb = gainToDb(std::sqrt(rmsEnvelope));
+        const float desiredAuto = active && autoGain && rmsDb > -60.0f
+            ? dbToGain(juce::jlimit(-12.0f, 12.0f, targetLufs - rmsDb)) : 1.0f;
+        autoGainSmoothed += autoCoeff * (desiredAuto - autoGainSmoothed);
+        const float makeup = autoMakeup ? juce::jmin(4.0f, 1.0f / threshold) : 1.0f;
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            const float x = dry[ch] * inputGain * autoGainSmoothed;
+            detector[ch] = std::abs(x);
             delayBuffer.setSample(ch, delayWritePosition, x);
         }
-
-        rmsEnvelope = rmsCoeff * rmsEnvelope + (1.0f - rmsCoeff) * (sumSquares / juce::jmax(1, channels));
-        const float target = active ? juce::jmin(1.0f, juce::jmin(ceiling, threshold) / juce::jmax(detector, 1.0e-9f)) : 1.0f;
-        const float coeff = target < envelope ? attackCoeff : releaseCoeff;
-        envelope = coeff * envelope + (1.0f - coeff) * target;
-        maxGR = juce::jmax(maxGR, -gainToDb(envelope));
-
+        if (stereoLink && channels == 2)
+        {
+            detector[0] = detector[1] = juce::jmax(detector[0], detector[1]);
+            envelope[0] = envelope[1] = juce::jmin(envelope[0], envelope[1]);
+        }
         const int readPosition = (delayWritePosition - lookaheadSamples + delayBuffer.getNumSamples()) % delayBuffer.getNumSamples();
         for (int ch = 0; ch < channels; ++ch)
         {
+            const float target = active ? juce::jmin(1.0f, threshold / juce::jmax(detector[ch], 1.0e-9f)) : 1.0f;
+            const float coeff = target < envelope[ch] ? attackCoeff : releaseCoeff;
+            envelope[ch] = active ? coeff * envelope[ch] + (1.0f - coeff) * target : 1.0f;
             const float delayed = delayBuffer.getSample(ch, readPosition);
-            float y = delayed * envelope;
-            if (active) y = juce::jlimit(-ceiling, ceiling, y);
+            const float preLimit = delayed * makeup;
+            const float y = active ? juce::jlimit(-ceiling, ceiling, preLimit * envelope[ch]) : dry[ch];
+            if (active) maxGR = juce::jmax(maxGR, -gainToDb(envelope[ch]));
             buffer.setSample(ch, n, y);
             peakOut = juce::jmax(peakOut, std::abs(y));
         }

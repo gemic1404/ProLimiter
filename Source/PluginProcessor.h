@@ -38,7 +38,7 @@ private:
     int delayWritePosition = 0;
     int lookaheadSamples = 0;
     double currentSampleRate = 44100.0;
-    float envelope = 1.0f;
+    float envelope[2] { 1.0f, 1.0f };
     float autoGainSmoothed = 1.0f;
     float rmsEnvelope = 0.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProLimiterAudioProcessor)
