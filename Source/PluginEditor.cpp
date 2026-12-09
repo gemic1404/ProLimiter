@@ -121,7 +121,7 @@ void ProLimiterAudioProcessorEditor::resized()
     title.setBounds(200,5,600,48); byline.setBounds(200,52,600,27); subtitle.setBounds(200,80,600,25);
     autoGain.setBounds(125,125,150,30); autoMakeup.setBounds(290,125,150,30); stereoLink.setBounds(455,125,150,30); limiterOn.setBounds(620,125,150,30);
     juce::Slider* sliders[]={&input,&threshold,&ceiling,&attack,&release,&lookahead,&target};
-    for(int i=0;i<7;++i){int x=i<3?125+i*215:125+(i-3)*160; int y=i<3?190:390; int w=i<3?200:150; int h=i<3?190:115; captions[i]->setBounds(x,y-25,w,24); sliders[i]->setBounds(x,y,w,h);}
+    for(int i=0;i<7;++i){int x=i<3?125+i*215:125+(i-3)*160; int y=i<3?190:400; int w=i<3?200:150; int h=i<3?165:105; captions[i]->setBounds(x,y-25,w,24); sliders[i]->setBounds(x,y,w,h);}
     inputMeter.setBounds(10,510,190,35); outputMeter.setBounds(790,510,200,35); grMeter.setBounds(220,510,270,35); loudness.setBounds(500,510,280,35);
 }
 
