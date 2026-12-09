@@ -1,42 +1,66 @@
-
-name: Build Pro Limiter VST3 (Windows)
-
+name: Build Pro Limiter VST3 and Setup (Windows)
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
-
+    branches: [main]
+permissions:
+  contents: read
 jobs:
   build-windows:
     runs-on: windows-2022
     steps:
-      - name: Checkout Pro Limiter
-        uses: actions/checkout@v4
-
-      - name: Checkout JUCE
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           repository: juce-framework/JUCE
           ref: 8.0.6
           path: JUCE
-
       - name: Configure
         run: cmake -B build -S . -G "Visual Studio 17 2022" -A x64
-
       - name: Build VST3
         run: cmake --build build --config Release --target ProLimiter_VST3
-
-      - name: Package plugin
+      - name: Build installer
         shell: pwsh
         run: |
-          $plugin = Get-ChildItem "build/ProLimiter_artefacts/Release/VST3" -Filter "*.vst3" -Directory | Select-Object -First 1
-          if (-not $plugin) { throw "VST3 bundle was not produced." }
-          Compress-Archive -Path $plugin.FullName -DestinationPath "ProLimiter_Windows_VST3.zip" -Force
-
-      - name: Upload VST3 artifact
-        uses: actions/upload-artifact@v4
+          $plugin = Get-ChildItem 'build/ProLimiter_artefacts/Release/VST3' -Filter '*.vst3' -Directory | Select-Object -First 1
+          if (-not $plugin) { throw 'VST3 bundle missing' }
+          $stage = Join-Path $PWD 'installer-stage'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $plugin.FullName -Destination (Join-Path $stage 'Pro Limiter.vst3') -Recurse
+          $iss = @'
+          [Setup]
+          AppId=NenadSiskov.ProLimiter
+          AppName=PRO LIMITER - BY NENAD SISKOV
+          AppVersion=2.2
+          AppPublisher=Nenad Siskov
+          DefaultDirName={commoncf64}\VST3
+          DisableDirPage=yes
+          DisableProgramGroupPage=yes
+          UninstallFilesDir={commonappdata}\Nenad Siskov\Pro Limiter\Uninstall
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          PrivilegesRequired=admin
+          OutputDir=dist
+          OutputBaseFilename=ProLimiter_Setup
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          [Files]
+          Source: "installer-stage\Pro Limiter.vst3\*"; DestDir: "{app}\Pro Limiter.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
+          '@
+          Set-Content -Path setup.iss -Value $iss -Encoding UTF8
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' } }
+          & $iscc setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          Compress-Archive -Path $plugin.FullName -DestinationPath ProLimiter_Windows_VST3.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProLimiter-Setup-Windows
+          path: dist/ProLimiter_Setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
         with:
           name: ProLimiter-Windows-VST3
           path: ProLimiter_Windows_VST3.zip
           if-no-files-found: error
-          retention-days: 30
