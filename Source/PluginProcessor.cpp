@@ -4,7 +4,6 @@
 static inline float dbToGain(float db) { return std::pow(10.0f, db / 20.0f); }
 static inline float gainToDb(float g) { return 20.0f * std::log10(std::max(g, 1.0e-9f)); }
 
-
 ProLimiterAudioProcessor::ProLimiterAudioProcessor()
     : AudioProcessor(BusesProperties()
         .withInput("Input", juce::AudioChannelSet::stereo(), true)
@@ -73,9 +72,9 @@ void ProLimiterAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     const float attackCoeff = std::exp(-1.0f / (float)(currentSampleRate * attackMs * 0.001));
     const float releaseCoeff = std::exp(-1.0f / (float)(currentSampleRate * releaseMs * 0.001));
     const float rmsCoeff = std::exp(-1.0f / (float)(currentSampleRate * 0.4));
-    const float desiredAuto = autoGain ? dbToGain(juce::jlimit(-12.0f, 12.0f, targetLufs - (-18.0f + gainToDb(std::sqrt(rmsEnvelope + 1.0e-9f))))) : 1.0f;
-    autoGainSmoothed += 0.002f * (desiredAuto - autoGainSmoothed);
-    const float makeup = autoMakeup ? autoGainSmoothed : 1.0f;
+    const float desiredAuto = autoGain ? dbToGain(juce::jlimit(-12.0f, 12.0f, targetLufs - (gainToDb(std::sqrt(rmsEnvelope + 1.0e-9f))))) : 1.0f;
+    autoGainSmoothed += (1.0f - std::exp(-samples / (float) currentSampleRate)) * (desiredAuto - autoGainSmoothed);
+    const float makeup = autoGainSmoothed * (autoMakeup ? juce::jmin(4.0f, 1.0f / threshold) : 1.0f);
 
     float peakIn = 0.0f, peakOut = 0.0f, maxGR = 0.0f;
     for (int n = 0; n < samples; ++n)
@@ -92,7 +91,7 @@ void ProLimiterAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
 
         rmsEnvelope = rmsCoeff * rmsEnvelope + (1.0f - rmsCoeff) * (sumSquares / juce::jmax(1, channels));
-        const float target = active ? juce::jmin(1.0f, ceiling / juce::jmax(detector, 1.0e-9f)) : 1.0f;
+        const float target = active ? juce::jmin(1.0f, juce::jmin(ceiling, threshold) / juce::jmax(detector, 1.0e-9f)) : 1.0f;
         const float coeff = target < envelope ? attackCoeff : releaseCoeff;
         envelope = coeff * envelope + (1.0f - coeff) * target;
         maxGR = juce::jmax(maxGR, -gainToDb(envelope));

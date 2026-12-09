@@ -7,12 +7,18 @@ class ProLimiterAudioProcessorEditor : public juce::AudioProcessorEditor,
 {
 public:
     explicit ProLimiterAudioProcessorEditor(ProLimiterAudioProcessor&);
-    ~ProLimiterAudioProcessorEditor() override = default;
+    ~ProLimiterAudioProcessorEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
 
 private:
     void timerCallback() override;
+    struct MetalLook : juce::LookAndFeel_V4 {
+        void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
+    } metal;
+    juce::OwnedArray<juce::Label> captions;
+    std::array<float, 120> history {};
+    int historyPos = 0;
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     ProLimiterAudioProcessor& processor;
